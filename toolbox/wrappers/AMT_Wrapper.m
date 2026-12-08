@@ -2,9 +2,32 @@
 % Runs MSE locally or on the server (currently running on Centos7).
 
 %% set root dir (for server only)
+% Self-locating checkout root (previously hardcoded to ~/mse_AMT). This
+% file lives two folders below the repo root (toolbox/wrappers/), so three
+% fileparts up from mfilename('fullpath') is the root. When MATLAB reads
+% the file from stdin (job2.sh runs "matlab < toolbox/wrappers/AMT_Wrapper.m")
+% mfilename is empty; the launching script cd's into the checkout first,
+% so pwd is the root.
+wp = mfilename('fullpath');
+if isempty(wp)
+    rootPath = pwd;
+else
+    rootPath = fileparts(fileparts(fileparts(wp)));
+end
+if ~exist(fullfile(rootPath,'toolbox'),'dir')
+    error('Cannot locate the MSE checkout root (looked in: %s).', rootPath);
+end
+cd(rootPath)
+addpath(genpath(rootPath));
 
-addpath(genpath('~/mse_AMT/'));
-cd ~/mse_AMT/	
+% Guard: MSE's own solveLP (the linprog backend) must win over the bundled
+% RAVEN copy. If another copy wins, LP objective signs flip silently.
+if ~strcmp(which('solveLP'), fullfile(rootPath,'toolbox','core','solveLP.m'))
+    error('MSE:pathShadowing', ...
+        ['solveLP resolves to %s instead of toolbox/core/solveLP.m. ', ...
+         'Remove stray RAVEN/toolbox copies from the MATLAB path.'], ...
+        char(which('solveLP')));
+end
 
 %% Version
 version = strcat({'_v'},datestr(date,'yyyymmdd'))

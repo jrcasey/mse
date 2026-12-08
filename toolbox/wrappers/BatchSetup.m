@@ -24,8 +24,20 @@ close all
 % 20210221
 
 %% Change directory
-% change this path to where you have MSE installed
-rootPath = '/Users/jrcasey/Documents/MATLAB/GitHub/MSE_Standalone';
+% Self-locating checkout root (previously hardcoded to a Mac path). This
+% file lives two folders below the repo root (toolbox/wrappers/), so three
+% fileparts up from mfilename('fullpath') is the root. When MATLAB reads
+% the file from stdin, mfilename is empty and the caller must have cd'd
+% into the checkout, so pwd is the root.
+wp = mfilename('fullpath');
+if isempty(wp)
+    rootPath = pwd;
+else
+    rootPath = fileparts(fileparts(fileparts(wp)));
+end
+if ~exist(fullfile(rootPath,'toolbox'),'dir')
+    error('Cannot locate the MSE checkout root (looked in: %s).', rootPath);
+end
 cd(rootPath)
 % make sure the toolbox is in Matlab's path
 addpath(genpath(rootPath));
