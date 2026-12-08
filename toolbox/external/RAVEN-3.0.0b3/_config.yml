@@ -1,0 +1,4 @@
+theme: jekyll-theme-minimal
+logo: img/raven-logo.png
+show_downloads: true
+keep_files: ["docs/html/"]
