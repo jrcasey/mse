@@ -15,7 +15,8 @@ function linprobdiag()
 %   5. Infeasible model
 %   6. Two-column model.b (interval constraints)
 %   7. Time limit
-%   8. MILP guard
+%   8. MILP path (minFlux=3; RAVEN 3 can glpk-MILP, so either graceful
+%      degradation or a valid solution counts)
 %
 % NOTE on the exit-flag mapping in optimizeWithLinprob: it was written
 % for MATLAB R2019a (legacy linprog, per job2.sh) and must be re-verified
@@ -151,14 +152,23 @@ report(ok, ...
     ['  got stat=' num2str(sol.stat)]);
 nPass=nPass+ok; nFail=nFail+~ok;
 
-%% Test 8: MILP guard
-%8a: solveLP(model,3) degrades gracefully (warning + stat=-2)
+%% Test 8: MILP path (minFlux=3)
+% Before the RAVEN 3 upgrade (glpk LP-only in RAVEN 2.11.4), this always
+% degraded: warning + stat=-2, and a direct getMinNrFluxes call errored
+% (no MILP backend). RAVEN 3's optimizeProb can solve MILPs with the
+% bundled GLPK (with a RAVEN:glpkMILP warning), so on a machine where glpk
+% proves the MILP within its time limit, minFlux=3 may instead succeed.
+% Both outcomes are acceptable; a crash or an out-of-bounds solution is not.
+%8a: solveLP(model,3) must not crash; graceful degradation (stat=-2) or a
+%    valid solution (stat==1, fluxes within bounds)
 [sol]=solveLP(model,3);
-ok = sol.stat==-2;
-%8b: direct getMinNrFluxes call -> clear solver error (no MILP backend)
+ok = (sol.stat==-2) || (sol.stat==1 && ...
+      all(sol.x>=model.lb-1e-6) && all(sol.x<=model.ub+1e-6));
+%8b: direct getMinNrFluxes call: errors or returns; record which
 try
-    getMinNrFluxes(model,model.rxns,[]);
-    ok=false; %an error is expected
+    [qx,I,ef]=getMinNrFluxes(model,model.rxns,[]);
+    fprintf('NOTE: test 8b: getMinNrFluxes returned without error (exitFlag=%s, activeRxns=%d)\n', ...
+        mat2str(ef), nnz(I));
 catch ME
     fprintf('NOTE: test 8b: getMinNrFluxes errored as expected: %s\n',ME.message);
 end
@@ -171,7 +181,7 @@ try
 catch ME
 end
 report(ok, ...
-    'Test 8: MILP guard (solveLP(model,3) -> stat=-2; direct MILP calls error)', ...
+    'Test 8: MILP path (minFlux=3 degrades gracefully or solves via glpk-MILP; linprob backend rejects integer vars)', ...
     ['  got stat=' num2str(sol.stat)]);
 nPass=nPass+ok; nFail=nFail+~ok;
 
