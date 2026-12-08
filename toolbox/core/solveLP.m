@@ -124,15 +124,23 @@ if minFlux~=0
     
     %If the constraint on the objective function value is exact there is a
     %larger risk of numerical errors. However for the quadratic fitting
-    %intervals are not allowed
+    %intervals are not allowed.
+    %The relative slack is 1e-4 (it used to be 1e-6 in the MOSEK era): the
+    %slack is the only margin between the objective constraint and the
+    %optimal face, and its absolute size |f|*slack must stay above the LP
+    %solver's feasibility tolerance. With the linprog backend (HiGHS,
+    %feasibility tolerance ~1e-7) a 1e-6 relative slack gives margins of
+    %only ~|f|*1e-6 (e.g. ~3e-8 for a growth rate of 0.03), which the
+    %solver can declare infeasible; 1e-4 keeps the margin an order of
+    %magnitude above the tolerance for any realistic |f|.
     if minFlux~=2
         if size(model.b,2)==1
             model.b=[model.b model.b];
         end
         if solution.f<0
-            model.b=[model.b;[-inf solution.f*0.999999]];
+            model.b=[model.b;[-inf solution.f*0.9999]];
         else
-            model.b=[model.b;[-inf solution.f*1.000001]];
+            model.b=[model.b;[-inf solution.f*1.0001]];
         end
     else
         model.b=[model.b;ones(1,size(model.b,2))*solution.f];
@@ -141,25 +149,35 @@ if minFlux~=0
     switch minFlux
         %The sum of fluxes should be minimized
         case 1
-            %Convert the model to the irreversible format
-            revRxns=find(model.rev);
-            if ~isempty(revRxns)
-               iModel=convertToIrrev(model);
-            else
-                iModel=model;
-            end
-            
-            %Minimize all fluxes
-            iModel.c(:)=-1;
-            sol=solveLP(iModel);
-            
-            %Map back to reversible fluxes
-            if sol.stat>=0
-                solution.x=sol.x(1:numel(model.c));
-                solution.x(revRxns)=solution.x(revRxns)-sol.x(numel(model.c)+1:end);
-            else
-                fprintf('WARNING: Could not solve the problem of minimizing the sum of fluxes. Uses output from original problem\n');
-                solution.stat=-2;
+            %The objective-fix constraint of the sum-fluxes problem needs
+            %an absolute margin above the solver's feasibility tolerance:
+            %with the 1e-4 relative slack above, that margin is
+            %|f|*1e-4, which drops below the tolerance (~1e-7) when
+            %|f|<1e-3. In that regime the model is effectively
+            %non-growing (the MSE pipeline reports growth < 1e-3 as NaN)
+            %and the fluxes are numerically zero, so the loop-removal
+            %step is skipped and the original fluxes are kept
+            if abs(solution.f)>=1e-3
+                %Convert the model to the irreversible format
+                revRxns=find(model.rev);
+                if ~isempty(revRxns)
+                   iModel=convertToIrrev(model);
+                else
+                    iModel=model;
+                end
+                
+                %Minimize all fluxes
+                iModel.c(:)=-1;
+                sol=solveLP(iModel);
+                
+                %Map back to reversible fluxes
+                if sol.stat>=0
+                    solution.x=sol.x(1:numel(model.c));
+                    solution.x(revRxns)=solution.x(revRxns)-sol.x(numel(model.c)+1:end);
+                else
+                    fprintf('WARNING: Could not solve the problem of minimizing the sum of fluxes. Uses output from original problem\n');
+                    solution.stat=-2;
+                end
             end
         %The square of fluxes should be minimized. This only works when
         %there is no interval on the mass balance constraints (model.b is a
