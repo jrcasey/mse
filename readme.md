@@ -25,7 +25,7 @@ Additionally, there are quite a number of post-run clean-up steps, sanity checks
 
 
 ### Installation
-Dependencies: [RAVEN 3.0.0b3](https://github.com/CompMetEng/RAVEN) (the upgrade from the previously bundled 2.0.0-alpha was executed on 2026-12-08 per `upgradeRAVEN_plan.md`, deviating from its v2.11.4 target to RAVEN 3 — see that plan's execution record), MATLAB R2019a or newer with the [Optimization Toolbox](https://www.mathworks.com/products/optimization.html) (the LP is solved with `linprog`; no commercial solver license is required).
+Dependencies: [RAVEN 3.0.0b3](https://github.com/CompMetEng/RAVEN) (the upgrade from the previously bundled 2.0.0-alpha was executed on 2026-12-08 per `docs/developmentPlans/completedPlans/upgradeRAVEN_plan.md`, deviating from its v2.11.4 target to RAVEN 3 — see that plan's execution record), MATLAB R2019a or newer with the [Optimization Toolbox](https://www.mathworks.com/products/optimization.html) (the LP is solved with `linprog`; no commercial solver license is required).
 
 1. Clone the repository to a local directory (using your SSH key): `git clone git@github.com:jrcasey/mse.git`
 2. Add to MATLAB path: `addpath(genpath(path/to/mse/));`
