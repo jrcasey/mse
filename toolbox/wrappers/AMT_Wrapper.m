@@ -4,7 +4,6 @@
 %% set root dir (for server only)
 
 addpath(genpath('~/mse_AMT/'));
-addpath(genpath('~/mosek/'));
 cd ~/mse_AMT/	
 
 %% Version

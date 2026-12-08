@@ -15,12 +15,12 @@ function [solution hsSolOut]=solveLP(model,minFlux,params,hsSol)
 %                 in the flux distributions that are the easiest to
 %                 interpret. Note that this optimization can be very slow
 %                 (opt, default 0)
-%   params        parameter structure as used by getMILPParams. Only used when
-%                 minFlux==3 (opt)
-%   hsSol         hot-start solution for the LP solver. This can
-%                 significantly speed up the process if many similar
-%                 optimization problems are solved iteratively. Only used if
-%                 minFlux is 0 or 1 (opt)
+%   params        parameter structure as used by optimizeWithLinprob
+%                 (maxTime, printReport). Used for the main LP; passed on to
+%                 getMinNrFluxes when minFlux==3 (opt)
+%   hsSol         hot-start solution for the LP solver. The linprog backend
+%                 (see optimizeWithLinprob) has no hot-start, so this input
+%                 is accepted for compatibility but ignored (opt)
 %
 %   solution
 %         f       objective value
@@ -62,7 +62,7 @@ if isfield(hsSol,'prosta')
    end
 end
     
-% Setup the problem to feed to MOSEK.
+% Setup the problem to feed to the LP solver.
 prob=[];
 prob.c=model.c*-1;
 prob.a=model.S;
@@ -72,28 +72,14 @@ prob.buc=model.b(:,min(size(model.b,2),2));
 prob.blx=model.lb;
 prob.bux=model.ub;
 
-%If hot-start should be used
-if ~isempty(hsSol)
-   prob.sol.bas=hsSol;
-   params.MSK_IPAR_SIM_HOTSTART=1;
-end
-
-%Use MSK_OPTIMIZER_FREE_SIMPLEX. This should not be necessary, but I've
-%noticed that the interior point solver is not as good at finding feasible
-%solutions.
-params.MSK_IPAR_OPTIMIZER='MSK_OPTIMIZER_FREE_SIMPLEX';
-[crap,res] = mosekopt('minimize echo(0)',prob,getMILPParams(params));
+%Solve with the linprog backend (the MOSEK backend was removed; see
+%optimizeWithLinprob and replaceMosek_plan.md). The hot-start solution
+%hsSol is ignored by that backend, and there is no re-solve without
+%hot-start since no hot-start is ever used.
+res=optimizeWithLinprob(prob,params);
 
 %Check if the problem was feasible and that the solution was optimal
 [isFeasible isOptimal]=checkSolution(res);
-
-%If the problem was infeasible using hot-start it is often possible to
-%re-solve it without hot-start and get a feasible solution
-if ~isFeasible && ~isempty(hsSol)
-    prob.sol=rmfield(prob.sol,'bas');
-    [crap,res] = mosekopt('minimize echo(0)',prob,getMILPParams(params));
-    [isFeasible isOptimal]=checkSolution(res);
-end
 
 %Return without solution if the problem was infeasible
 if ~isFeasible
@@ -196,13 +182,21 @@ if minFlux~=0
 %         end
         fprintf('WARNING: Quadratic solver currently not working. Uses output from original problem\n');
         solution.stat=-2;
-        %The number of fluxes should be minimized
+        %The number of fluxes should be minimized. This is a MILP; MILP
+        %solving was removed together with MOSEK, so this is expected to
+        %fail. Degrade gracefully: warning + stat=-2
+        % (see replaceMosek_plan.md)
         case 3
-            [qx,I]=getMinNrFluxes(model,model.rxns,params);
-            qx(~I)=0;
-            if any(I)
-                solution.x=qx;
-            else
+            try
+                [qx,I]=getMinNrFluxes(model,model.rxns,params);
+                qx(~I)=0;
+                if any(I)
+                    solution.x=qx;
+                else
+                    fprintf('WARNING: Could not solve the problem of minimizing the number of fluxes. Uses output from linear program\n');
+                    solution.stat=-2;
+                end
+            catch ME
                 fprintf('WARNING: Could not solve the problem of minimizing the number of fluxes. Uses output from linear program\n');
                 solution.stat=-2;
             end

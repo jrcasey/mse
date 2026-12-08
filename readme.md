@@ -7,7 +7,7 @@ The impact of physiological acclimation on fitness can be substantial. Below is 
 ![FitnessGains](/docs/images/FitnessGains.jpg)
 
 ### Citation
-*Coming soon (with any luck)*
+Casey et al., 2022 [link to article](https://www.science.org/doi/10.1126/sciadv.abl4930)
 
 ### MSE Pipeline
 This distribution includes a complete dataset for you to try out, since there is quite a bit of fairly specialized experimental data that are needed. MSE is compatible with the [PanGEM Toolbox](https://github.com/jrcasey/PanGEM), which generates strain-specific GEMs from a pangenome. The MSE pipeline is implemented in several sequential steps:
@@ -25,14 +25,12 @@ Additionally, there are quite a number of post-run clean-up steps, sanity checks
 
 
 ### Installation
-Dependencies: [RAVEN 2.0](https://github.com/SysBioChalmers/RAVEN/wiki)\*, [Mosek 9](https://www.mosek.com/downloads/). 
+Dependencies: [RAVEN 2.11.4](https://github.com/SysBioChalmers/RAVEN/wiki) (the upgrade from the currently bundled 2.0.0-alpha is tracked in `upgradeRAVEN_plan.md`; the LP backend works with either), MATLAB R2019a or newer with the [Optimization Toolbox](https://www.mathworks.com/products/optimization.html) (the LP is solved with `linprog`; no commercial solver license is required).
 
 1. Clone the repository to a local directory (using your SSH key): `git clone git@github.com:jrcasey/mse.git`
 2. Add to MATLAB path: `addpath(genpath(path/to/mse/));`
 3. MSE is typically run in batch. Start by specifying paths and other options with the script `toolbox/wrappers/BatchSetup.m` 
-4. The outer wrapper for running MSE is the script `toolbox/wrappers/mse.m`. This wrapper is called by the shell script `job2.sh`, which is in turn called by the SLURM array loop `Job_loop.sh`. OR, if you would just like to run a batch locally, you can edit the `sbatch --array` line in Job_loop.sh to store the variable `SLURM_ARRAY_TASK_ID`, which is read by `mse.m`. OR, if you just want to run a single simulation, use the function `/toolbox/wrappers/runMSE.m`
-
-*\*You will need to sign up for a free academic license for Mosek. Not painless, unfortunately. If you plan to run mse_AMT on a cluster, you will need to install on the server, place the license in the Mosek directory, and make sure the solver is working by running the included test `test/mosekdiag.m`. Also, please be sure to check for any licensing requirements with Mosek before installing on a server.*
+4. The outer wrapper for running MSE is the script `toolbox/wrappers/mse.m`. This wrapper is called by the shell script `job2.sh`, which is in turn called by the SLURM array loop `Job_loop.sh`. OR, if you would just like to run a batch locally, you can edit the `sbatch --array` line in Job_loop.sh to store the variable `SLURM_ARRAY_TASK_ID`, which is read by `mse.m`. OR, if you just want to run a single simulation, use the function `/toolbox/wrappers/runMSE.m`
 
 Please send me your [feedback](https://jrcasey.github.io/)! 
 
