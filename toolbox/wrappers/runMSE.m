@@ -18,6 +18,24 @@ function Solution = runMSE(model,envDat,FileNames,Gridding,Options)
 %                       absorption, transporter numbers, and cell size.
 
 
+%% Guard: the right solveLP must resolve (see mse.m / AMT_Wrapper.m)
+% RAVEN bundles its own solveLP. RAVEN's checkRaven persists the RAVEN
+% folders into the MATLAB saved default path, so in a session where
+% toolbox/core does not precede them (e.g. calling runMSE directly
+% without addpath(genpath(rootPath))), RAVEN's copy wins. That copy has
+% a different .f sign convention and, with glpk, returns hsSolOut
+% without the .y field (crash at the shadow step below) - silent wrong
+% growth rates otherwise.
+rootPath = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+if ~strcmp(which('solveLP'), fullfile(rootPath,'toolbox','core','solveLP.m'))
+    error('MSE:pathShadowing', ...
+        ['solveLP resolves to %s instead of toolbox/core/solveLP.m. ', ...
+         'Put the MSE checkout on the path with addpath(genpath(rootPath)) ', ...
+         '(so toolbox/core precedes the bundled RAVEN), or remove the RAVEN ', ...
+         'folders from the saved MATLAB path (checkRaven adds them).'], ...
+        char(which('solveLP')));
+end
+
 %% Prepare strain model for simulation
 StrMod2 = prepEnvMod(model,FileNames);
 StrMod2.description = strcat('Un-acclimated strain model initialized with size and composition constraints - Prochlorococcus strain',{' '},model.id);
