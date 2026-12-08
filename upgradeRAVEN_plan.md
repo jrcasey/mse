@@ -1,6 +1,12 @@
 # Plan: Upgrade bundled RAVEN from 2.0.0-alpha to v2.11.4
 
-**Locked decisions:**
+> **Status (2026-12-08): executed with a user-approved deviation.** The swap
+> was carried out against **RAVEN 3.0.0b3** instead of v2.11.4, on explicit
+> user request. The plan body below is the original record; all deviations,
+> verification results, and the outstanding cluster work are in the
+> **execution record** at the end of this file.
+
+**Locked decisions (original, pre-execution):**
 
 - Target: **RAVEN v2.11.4** (latest stable 2.x, released 07 Oct 2025)
 - Stay on the 2.x line: **do not move to RAVEN 3** (pre-release 3.0.0b3, separate org `CompMetEng`, API still changing; no benefit for a MATLAB R2019a pipeline; 2.x is still actively maintained with monthly bugfix releases)
@@ -104,3 +110,35 @@ Other breaking changes 2.0 → 2.11.4 (from release notes + source inspection):
 - Citation: since v2.3.1 every RAVEN release has a Zenodo archive — cite the v2.11.4 record in new manuscripts (the 2018 Wang et al. citation remains correct for RAVEN-2.0-era results).
 - RAVEN 3 (CompMetEng, pre-release 3.0.0b3, MATLAB + Python): revisit only after a stable 3.0.0 and only if the MATLAB version moves past R2019a.
 - The 2.x line is actively maintained (bugfix cadence through Oct 2025) — upgrading to 2.11.4 is a safe, supported move, not a dead end.
+
+## Execution record (2026-12-08)
+
+Executed on branch `upgradeMSE` (tag `pre-raven-upgrade` at `b9a68b8` = rollback anchor).
+
+**Deviations from this plan (per user decision):**
+
+1. **Target: RAVEN 3.0.0b3 instead of v2.11.4.** The user had pre-downloaded v3.0.0b3 and explicitly chose to adopt it; RAVEN 2.0.0-alpha was removed. The "stay on the 2.x line" lock was overridden. RAVEN 3 layout: `src/` subfolders (`src/core`, `src/solver`, `src/functions`, ...) instead of flat top-level folders; `version.txt` = 3.0.0b3; ~95 MB; libSBML 5.20.2 bundled.
+2. **`checkRaven` instead of `checkInstallation`.** RAVEN 3 renamed the setup script to `checkRaven.m` (a deprecated `checkInstallation` stub remains). On the Mac (R2025b), `checkRaven(false,false)` — skipping the on-demand BLAST+/DIAMOND/HMMER downloads, which MSE does not use (no KEGG reconstruction) — passed clean: glpk **Pass**, solver pref → `glpk`, function-uniqueness **Pass**, SBML/YAML/Excel I/O Pass; gurobi/scip/cobra Fail (not installed, expected).
+3. **Resolution paths are under `src/`:**
+   - `which checkSolution` → `RAVEN-3.0.0b3/src/solver/checkSolution.m`
+   - `which getIndexes` / `parseFormulas` / `convertToIrrev` / `getMinNrFluxes` → `RAVEN-3.0.0b3/src/core/...`
+   - `which solveLP` → `toolbox/core/solveLP.m` (MSE's copy wins; verified)
+   A loud `MSE:pathShadowing` startup guard was added to `toolbox/wrappers/mse.m` and `toolbox/wrappers/AMT_Wrapper.m`: it errors at startup if `which('solveLP')` is not `toolbox/core/solveLP.m` (the sign-flip failure mode of step 7, made permanent).
+4. **minFlux=3 is now solvable, not just guarded.** RAVEN 3's `optimizeProb` dispatches MILPs to the bundled GLPK (RAVEN 2.x glpk was LP-only, so the old "MILP guard" behavior — warning + `stat=-2` — no longer necessarily occurs). `test/linprobdiag.m` Test 8 was updated to accept either graceful degradation (warning + `stat=-2`) or a valid in-bounds solution (`stat==1`). glpk-MILP outcomes on the full GP2 model are time-limit-dependent and can differ between runs, so both outcomes pass.
+5. **`old_JRC/solveLP.m` renamed to `old_JRC/solveLP_legacy_mosek.m`.** It was the only exact-name clash with `toolbox/core/solveLP.m`. `checkRaven`'s `addpath(strjoin(...))` reorders path entries and could place the old_JRC copy first, shadowing everything — including breaking `checkRaven`'s own solver test (`mosekopt` undefined). The rename removes the clash without deleting the legacy code. All other old_JRC name clashes with RAVEN (`checkTasks`, `getMetsInComp`, `getMILPParams`, `getRxnsFromKEGG`, `scoreModel`) are gone in RAVEN 3.
+6. **Lesson: `checkRaven` savepath contamination.** The first `checkRaven` run persisted the then-contaminated MATLAB path via `savepath`; the saved default path grew to 1123 entries, including stale MSE copies from an old checkout. Purged 336 stale entries (→ 787). Any RAVEN setup script that `savepath`s after `addpath` can persist machine-local path state — re-verify the path after running it, and keep the `MSE:pathShadowing` guard.
+
+**Verification (Mac, R2025b, arm64):**
+
+- All six RAVEN functions MSE depends on exist with compatible signatures and resolve to `RAVEN-3.0.0b3/src/...` (recon + `which` checks). RAVEN 3.0.0b3 contains **zero `arguments` blocks** (RAVEN 2.11.4 had three that required R2019b) — better, not worse, for the R2019a cluster.
+- `test/linprobdiag.m`: **8/8 pass** (~17 min; glpk-MILP actually solved once: `exitFlag=1`, 10 active rxns).
+- `runMSE` A/B at (GP2, A13_13, z=10), identical `linprog` backend, pre-swap worktree (RAVEN 2.0.0-alpha, tag `pre-raven-upgrade`) vs post-swap (RAVEN 3.0.0b3): **bit-identical output** — all 1484 fluxes, `Growth`, `Shadow`, `TpOpt`, `BOF_coefs`, `uptakeBounds`, `r_opt`, `S_star`, `pigAbs`, and `StrMod1_growth`…`StrMod5_growth` (maxAbsDiff = 0). Stronger than the plan's "match to solver tolerance" requirement.
+- Baseline caveat: the Nov-17 `Solution_1.mat` baseline (SS120, A13_03, z=10) was found **unreproducible from the tracked data** — envDat at that grid point has P=0 and T=0 in every data version (committed `CruiseData.mat`, and `CruiseData` rebuilt from both `AMT13_Gridded.csv` and `AMT13_Gridded2.csv`), which physically forbids positive growth there. The same-grid-point A/B above is therefore the verification instead of a baseline comparison. The broader probe (GP2 + SS120 across 5 stations × 3 depths) confirmed the pipeline grows normally at every point with nonzero phosphate.
+
+**Outstanding (cluster, R2019a — not reachable from this machine):**
+
+1. Sync the repo to the server (`git pull` / fetch).
+2. `module load mit/matlab/2019a`; run `checkRaven(false,false)` — the first real R2019a + RAVEN-3 test. Zero `arguments` blocks is a promising but unverified signal.
+3. Run the `which ...` resolution checks from step 7 (with the `src/` paths above).
+4. `test/linprobdiag.m` on R2019a (includes the linprog exit-flag mapping check).
+5. SLURM smoke test: small array slice (≈5 jobs) via `job2.sh`.
