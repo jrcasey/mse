@@ -2,6 +2,12 @@ function [mu] = TpOpt(x,StrMod,TpDat)
 
 % LP objective function for TpOpt
 
+% Normalize to column: fmincon passes x in the same orientation as x0
+% (a row, per getTpOptLP), and the arithmetic below assumes a column.
+% (With a row x, n.*TpDat.TpRxns_MW would expand to 4x4 and the per-Tp
+% mass/kcat vectors would silently index the wrong slice.)
+x = x(:);
+
 % Get indices
 TpMets = TpDat.TpMets;
 nTpMets = numel(TpMets);
@@ -19,12 +25,12 @@ q_native = 1e-15 * 4/3.*pi().*((1e6*r).^3) .* 280 .* 2; % g DW cell-1
 
 % Tp abundance, size and mass
 n = x(2:5); % Tp cell-1
-TpMass = n.* TpDat.TpRxns_MW' .* (1/6.022e23); % g Tp cell-1
+TpMass = n.* TpDat.TpRxns_MW .* (1/6.022e23); % g Tp cell-1
 % add Tp mass to base cell quota, apply weighting coefficient 
 q = q_native + 50*sum(TpMass); % g DW cell-1, 50 is a weight applied to encourage minimal number of transporters. This is an arbitrary weight.
 
 % Params for paramsArmstrong
-kcat = TpDat.kcat'; % mol Tp-1 s-1
+kcat = TpDat.kcat; % mol Tp-1 s-1
 Vmax = n.*kcat; % mol cell-1 s-1
 A = TpDat.A;
 D = TpDat.D;

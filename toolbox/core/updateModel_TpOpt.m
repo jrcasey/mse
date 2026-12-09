@@ -1,5 +1,11 @@
 function [StrMod_TpOpt, vOut] = updateModel_TpOpt(StrMod,xOut,TpDat)
 
+% Normalize to column: fmincon returns xOut in the same orientation as x0
+% (a row, per getTpOptLP). With a row n, n.*kcat expands to 4x4 and
+% Vmax(i) silently becomes n_NH4*kcat(i) - every Tp rate computed with
+% the ammonia Tp count instead of its own.
+xOut = xOut(:);
+
 % Update cell size
 StrMod.rInit = xOut(1);
 

@@ -63,14 +63,19 @@ if isfield(hsSol,'prosta')
 end
     
 % Setup the problem to feed to the LP solver.
+% double() casts: linprog (unlike MOSEK) requires double inputs, and
+% integer-typed model fields (e.g. a uint8 c, as in the 2021-era .mat
+% files) would otherwise saturate in model.c*-1 (uint8(1)*-1 == 0 on
+% R2025b) before ever reaching the solver. Mirrors the casts in the
+% MSEpy verification shim (tests/matlab/shim/solveLP.m).
 prob=[];
-prob.c=model.c*-1;
+prob.c=double(model.c(:))*-1;
 prob.a=model.S;
-prob.blc=model.b(:,1);
+prob.blc=double(model.b(:,1));
 %If model.b has two column, then they are for lower/upper bound on the RHS
-prob.buc=model.b(:,min(size(model.b,2),2));
-prob.blx=model.lb;
-prob.bux=model.ub;
+prob.buc=double(model.b(:,min(size(model.b,2),2)));
+prob.blx=double(model.lb(:));
+prob.bux=double(model.ub(:));
 
 %Solve with the linprog backend (the MOSEK backend was removed; see
 %optimizeWithLinprob and replaceMosek_plan.md). The hot-start solution
