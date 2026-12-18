@@ -2,3 +2,10 @@
 FullSolution_L1.mat
 FullSolution_L2.mat
 .DS_Store
+*.asv
+
+# AOBA-S batch: local test outputs and user data (500k-sample CSV + env masters)
+data/output/local_test/
+data/envData/env_master*.mat
+data/envData/samples_500k.csv
+data/envData/ECCODarwin_HullSampling/

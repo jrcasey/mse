@@ -32,5 +32,15 @@ Dependencies: [RAVEN 3.0.0b3](https://github.com/CompMetEng/RAVEN) (the upgrade 
 3. MSE is typically run in batch. Start by specifying paths and other options with the script `toolbox/wrappers/BatchSetup.m` 
 4. The outer wrapper for running MSE is the script `toolbox/wrappers/mse.m`. This wrapper is called by the shell script `job2.sh`, which is in turn called by the SLURM array loop `Job_loop.sh`. OR, if you would just like to run a batch locally, you can edit the `sbatch --array` line in Job_loop.sh to store the variable `SLURM_ARRAY_TASK_ID`, which is read by `mse.m`. OR, if you just want to run a single simulation, use the function `/toolbox/wrappers/runMSE.m`
 
+### AOBA-S LX deployment (sample-array batch)
+For the 500k-sample x 69-strain growth-surface batch, MSE is deployed on the AOBA-S LX environment (front-end `sfront.cc.tohoku.ac.jp`, queue `lx`, single node per job, 64 cores). The design is documented in `docs/developmentPlans/activePlans/aoba_s_deployment_plan.md`.
+
+- **One shared entry point** — `toolbox/wrappers/mse_batch.m` runs locally and on the server; only the config differs: `toolbox/wrappers/localConfig.m` (10 workers) vs `toolbox/wrappers/aobaConfig.m` (64 workers, `/short` output).
+- **Input** — a long CSV (one row per sample: `SampleID,PAR,T,NH4,NO2,NO3,PO4`) is turned into an environment master `.mat` (with the 400–686 nm downwelling spectrum synthesized from PAR via `toolbox/core/parEdFromPAR.m`) by `toolbox/wrappers/buildEnvMaster.m`.
+- **Submission** — `submit_aoba.sh` emits one `qsub` per sample-chunk (`-q lx -b 1`, tight `elapstim_req`, `-m be` email notifications, `OMP_NUM_THREADS=1`). Track with `reqstat`, cancel with `qdel`. See the AOBA-S section of `usefulCommands.md`.
+- **Checkpointing** — one `Solution_<globalIdx>.mat` per grid point under `<outRoot>/Solution/<chunkID>/`, written on completion and skipped if present, so resubmission of a chunk is safe.
+- **Compilation** — `toolbox/analysis/compile_aoba_solutions.m` builds per-strain `FullSolution_<strain>.mat` (coordinates from the stored `strName`/`sampleID` fields) and reports the missing set in `missingIdx.mat`.
+- **Tests** — `test/test_mse_batch.m` covers the spectrum unit tests, a serial `mse_batch` vs `runMSE` regression, idempotency, failure handling, and a 10-worker smoke run: `matlab -batch "run('test/test_mse_batch.m')"`.
+
 Please send me your [feedback](https://jrcasey.github.io/)! 
 

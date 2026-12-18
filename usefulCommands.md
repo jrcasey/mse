@@ -41,3 +41,56 @@ ls -f . | wc -l
 
 #### List top n files from sorted list
 ls -ltu | head -10
+
+# AOBA-S LX (NQSV)
+## Connect
+ssh casey.john.rossiter.e1@sfront.cc.tohoku.ac.jp
+
+## Repository setup (one time)
+git clone git@github.com:jrcasey/mse.git
+cd mse
+# if the checkout was edited on Windows: nkf --overwrite -Lu <script>
+
+## Billing project / quota
+project          # record the billing project code (needed for #PBS -A and /short paths)
+uquota           # home dir quota (5 TB)
+
+## Scratch storage
+/short/<ProjectCode>/    # large data (env master, results)
+/uhome/<user>/           # home dir, 5 TB quota — keep results out of here
+Layout used by the wrappers:
+  /short/<ProjectCode>/mse/<version>/env_master.mat
+  /short/<ProjectCode>/mse/<version>/Solution/<chunkID>/Solution_<globalIdx>.mat
+  /short/<ProjectCode>/mse/<version>/FullSolution_<strain>.mat
+
+## Submit
+bash submit_aoba.sh            # chunks per the header block (edit it first)
+bash submit_aoba.sh 10 20      # chunks 10..20 only
+# one job per chunk: 1 node, -b 1, queue lx, OMP_NUM_THREADS=1
+# MATLAB R2026b is loaded inside the job via:
+#   source /etc/profile.d/modules.sh; module purge; module load matlab/R2026b
+
+## Status / cancel
+reqstat                  # QUE / RUN / EXT (exited) / gone
+qdel <RequestID>         # cancel one job
+qdel -u casey.john.rossiter.e1   # cancel all of your jobs (careful)
+
+## Logs
+# merged stdout+stderr: <JobName>.o<RequestID> in the submission dir
+ls -lt mse_*.o* | head
+tail -50 mse_<chunkID>.o<RequestID>
+# stdout/stderr are capped at 1 GB each; the wrappers log scalar progress only
+
+## Cost
+22 JPY per node-hour on lx (vs 100 on the VE queues).
+node-hours = total core-hours / 64. See the sizing table in
+docs/developmentPlans/activePlans/aoba_s_deployment_plan.md.
+
+## Per-chunk completion check
+# a finished chunk has 69 x chunk_size files:
+ls /short/<ProjectCode>/mse/<version>/Solution/<chunkID>/ | wc -l
+
+## Local test pipeline (identical code path to the server jobs)
+matlab -batch "run('test/test_mse_batch.m')"   # Phase 1 regression + smoke
+matlab -batch "run_local"                       # chunk 1 with localConfig()
+
