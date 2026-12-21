@@ -120,6 +120,10 @@ outDir = fileparts(outFile);
 if ~isempty(outDir) && ~exist(outDir,'dir')
     mkdir(outDir);
 end
+% save requires workspace variables, so destructure env for it (the master
+% contract is per-variable, matching mse_batch's load).
+[SampleID, PAR, T, NH4, NO2, NO3, PO4] = deal(env.SampleID, env.PAR, env.T, ...
+    env.NH4, env.NO2, env.NO3, env.PO4);
 save(outFile, ...
     'SampleID','PAR','T','NH4','NO2','NO3','PO4','Ed','lambdaVec','shape', ...
     'FileNames','Gridding','Options','envMeta','loadLog');

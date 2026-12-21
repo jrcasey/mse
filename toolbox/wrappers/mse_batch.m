@@ -155,11 +155,13 @@ failLog = fullfile(solDir, 'failures.log');
 fprintf('mse_batch: chunk %d, samples %d-%d (%d), strains %d/%d, workers %d, out %s\n', ...
     cfg.chunkID, s0 + 1, s1, C, numel(strSubset), nStr, cfg.nWorkers, solDir);
 
-% nWorkers=1 runs a plain for loop (contract in the header). This also
-% keeps the local test suite independent of the local PCT install, which
-% on R2025b has shown instabilities (empty-for mis-execution; spurious
-% transparency violations) - see aoba_s_deployment_plan.md, Execution
-% record. The parfor path is validated on AOBA-S by the Phase 0 canary.
+% nWorkers=1 runs a plain for loop (contract in the header). The suite
+% stays serial to stay independent of the local PCT install: R2025b
+% showed instabilities, and R2026b still rejects a literal save() written
+% in a parfor block (spurious transparency violation) even though the
+% production path (save in a callee) is clean - see test/pct_canary.m
+% (MODE=ab) and aoba_s_deployment_plan.md, Execution record. The parfor
+% path is validated on AOBA-S by the Phase 0 canary.
 usePar = cfg.nWorkers > 1;
 pool = [];
 if usePar

@@ -17,10 +17,13 @@ if nargin < 1 || isempty(chunkID)
 end
 
 % Paths are relative to the checkout root; mse_batch cd's there first.
-cfg.nWorkers = 1;                % plan target is 10 on this 14-core machine, but the
-                                 % local R2025b PCT is broken (parfor body with save ->
-                                 % spurious transparency violation); serial until the
-                                 % AOBA-S canary confirms PCT on R2026b, then restore 10
+cfg.nWorkers = 10;               % 20261221: R2026b U3 PCT battery (test/pct_canary.m)
+                                 % confirmed the local parfor path - MODE=ab ran mse_batch
+                                 % serial vs 2-worker on real CSV rows with identical
+                                 % field-level results, and MODE=scale verified a
+                                 % 10-worker pool. R2026b still rejects a literal save()
+                                 % in a parfor block (spurious transparency violation);
+                                 % the committed code contains no such statement.
 cfg.chunkID = chunkID;
 cfg.nSamplesPerChunk = 20;       % small subset for local testing
 cfg.envFile = 'data/output/local_test/env_master_local.mat';

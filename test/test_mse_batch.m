@@ -356,7 +356,10 @@ if doSmoke
         'Ed', 'lambdaVec', 'FileNames', 'Gridding', 'Options', 'envMeta');
 
     cfgSmoke = localConfig(1);
-    cfgSmoke.nWorkers = 1; % serial: local PCT is unstable (R2025b); parfor is canaried on AOBA-S
+    cfgSmoke.nWorkers = 1; % the suite stays serial (build-independent); local
+                           % parfor is canaried separately (test/pct_canary.m
+                           % MODE=ab, green on R2026b 20261221) and on AOBA-S by
+                           % the Phase 0 canary
     cfgSmoke.envFile = envMasterSmoke;
     cfgSmoke.nSamplesPerChunk = nSmoke;
     cfgSmoke.strSubset = [2, 9, 10]; % 3 strains
@@ -463,8 +466,9 @@ else
     save(envMasterReal, 'SampleID', 'PAR', 'T', 'NH4', 'NO2', 'NO3', 'PO4', ...
         'Ed', 'lambdaVec', 'FileNames', 'Gridding', 'Options', 'envMeta');
 
-    % Serial run, 3 strains (local PCT is unstable on R2025b; the parfor
-    % path is validated by the Phase 0 canary on AOBA-S)
+    % Serial run, 3 strains (the suite stays serial regardless of build; the
+    % parfor path is canaried by test/pct_canary.m and on AOBA-S by the
+    % Phase 0 canary)
     cfgReal = localConfig(1);
     cfgReal.nWorkers = 1;
     cfgReal.envFile = envMasterReal;
