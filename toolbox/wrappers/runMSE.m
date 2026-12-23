@@ -57,7 +57,7 @@ TpDat = getTpOptParams(TpDat,envDat);
 S_star = calc_S_star(StrMod2,n_opt(1),TpDat,envDat.T);
 
 % Update model with TpRxns constraints
-[StrMod3, vOut] = updateModel_TpOpt(StrMod2,n_opt,TpDat);
+[StrMod3, vOut, KsOut, VmaxOut] = updateModel_TpOpt(StrMod2,n_opt,TpDat);
 
 % Save optimal cell radius
 r_opt = StrMod3.rInit;
@@ -103,10 +103,10 @@ StrMod4.description = strcat('Acclimated strain model Prochlorococcus strain',{'
 
 %% Temperature correction
 OGTDat = readtable(FileNames.OGTDat_Path,'Delimiter',',','ReadVariableNames',true);
-T = [273.15 + envDat.T]; % convert to K
+T = 273.15 + envDat.T; % convert to K
 TCorr = TemperatureCorr(OGTDat,model.id,T);
 
-%% Solve FBA and temporarily store output
+%% Solve pFBA and temporarily store output
 [sol hsSolOut] = solveLP(StrMod4,1);
 if sol.stat==1
     fluxes = sol.x.*TCorr(1);
@@ -130,6 +130,8 @@ r_opt = NaN;
 pigAbs = nan(numel(pigAbs),1);
 vOut = nan(numel(vOut),1);
 S_star = nan(numel(S_star),1);
+KsOut = nan(numel(KsOut),1);
+VmaxOut = nan(numel(VmaxOut),1);
 end
 
 % Store in results structure
@@ -143,6 +145,8 @@ Solution.r_opt = r_opt;
 Solution.pigAbs = pigAbs;
 Solution.uptakeBounds = vOut;
 Solution.S_star = S_star;
+Solution.Ks = KsOut;
+Solution.Vmax = VmaxOut;
 if Options.saveStrMod
     Solution.StrMod = StrMod4;
 end
@@ -161,13 +165,13 @@ else
     Solution.StrMod2_growth = NaN;
 end
 sol3 = solveLP(StrMod3,1); % Tp acclimated, conditioned
-if sol1.stat==1
+if sol3.stat==1
     Solution.StrMod3_growth = -sol3.f;
 else
     Solution.StrMod3_growth = NaN;
 end
 sol4 = solveLP(StrMod4,1); % Tp and MM acclimated, conditioned
-if sol1.stat==1
+if sol4.stat==1
     Solution.StrMod4_growth = -sol4.f;
 else
     Solution.StrMod4_growth = NaN;

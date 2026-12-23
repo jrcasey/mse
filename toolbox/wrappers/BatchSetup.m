@@ -1,7 +1,7 @@
 clear
 close all
 
-%% MSE Batch Setup
+%% MSE Batch Setup for surrogate model
 % Run this before sending off to the server.
 
 % Defines directories, filenames, gridding parameters, and various options
@@ -43,7 +43,7 @@ cd(rootPath)
 addpath(genpath(rootPath));
 
 %% Version
-version = strcat({'_v'},datestr(date,'yyyymmdd'))
+version = strcat({'_v'},datestr(date,'yyyymmdd'));
 
 %% Version control and paths (save a copy of this to the server)
 % These files are required to run MSE

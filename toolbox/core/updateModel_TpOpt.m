@@ -1,4 +1,4 @@
-function [StrMod_TpOpt, vOut] = updateModel_TpOpt(StrMod,xOut,TpDat)
+function [StrMod_TpOpt, vOut, KsOut, VmaxOut] = updateModel_TpOpt(StrMod,xOut,TpDat)
 
 % Normalize to column: fmincon returns xOut in the same orientation as x0
 % (a row, per getTpOptLP). With a row n, n.*kcat expands to 4x4 and
@@ -60,4 +60,6 @@ end
 
 StrMod_TpOpt = StrMod;
 vOut = abs(v_FBA);
+KsOut = ks_dl + ks_pl;
+VmaxOut = Vmax; 
 end
