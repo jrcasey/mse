@@ -23,7 +23,9 @@
 %
 % 20261221 John R. Casey
 
-rootPath = '/Users/jrcasey/Documents/MyDocs/projects/mse';
+% Repo root = parent of the test/ directory this script lives in
+% (portable across checkouts: local + AOBA-S sfront).
+rootPath = fileparts(fileparts(mfilename('fullpath')));
 cd(rootPath);
 addpath(genpath(rootPath));
 if ~exist('MODE','var') || isempty(MODE), MODE = 'emptyfor'; end
