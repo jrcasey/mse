@@ -8,8 +8,9 @@
 #
 # Follow-up to canary 0c (req 485807, FAIL: time guard at 424 s, flat
 # 1.21 GB RSS, no phase-2 temp file, zero stdout). This job bisects WHERE
-# it hangs, with fflush after every step (beats block buffering) and
-# full per-thread forensics if the guard fires:
+# it hangs, with per-step open/write/close of steps.log (durable; MATLAB
+# has no fflush('stdout') and -batch stdout is block-buffered until
+# exit) and full per-thread forensics if the guard fires:
 #   STEP_A: MATLAB up, version printed
 #   STEP_B: 'w'-written control file on disk
 #   STEP_C: fgetl read-back of the 'w'-written file (local SAFE control)
@@ -36,7 +37,10 @@ cat /proc/self/cgroup
 echo
 
 cd "$SCRATCH"
-setsid matlab -batch "fprintf('STEP_A matlab up, version=%s, numCores=%d\n', version, feature('numCores')); fflush(stdout); fid = fopen('probe_w.txt', 'w'); fprintf(fid, '4\tline one\n'); fprintf(fid, '18\tline two\n'); fclose(fid); fprintf('STEP_B w-file written\n'); fflush(stdout); fid = fopen('probe_w.txt', 'r'); line = fgetl(fid); fprintf('STEP_C1 first fgetl (w-file): [%s]\n', line); fflush(stdout); n = 1; while ~isempty(line), line = fgetl(fid); n = n + 1, end; fclose(fid); fprintf('STEP_C2 safe control done, %d lines\n', n); fflush(stdout); fid = fopen('probe_a.txt', 'a'); fprintf(fid, '4\tline one\n'); fprintf(fid, '18\tline two\n'); fclose(fid); fprintf('STEP_D append-file written\n'); fflush(stdout); fid = fopen('probe_a.txt', 'r'); line = fgetl(fid); fprintf('STEP_E1 first fgetl (append-file): [%s]\n', line); fflush(stdout); n = 1; while ~isempty(line), line = fgetl(fid); n = n + 1, end; fclose(fid); fprintf('STEP_E2 append fgetl done, %d lines - BUG NOT PRESENT\n', n); fflush(stdout); fprintf('STEP_F done\n'); fflush(stdout);" > matlab.out 2>&1 &
+# Step logging via per-step open/write/close of steps.log (guaranteed
+# durable; MATLAB has no fflush('stdout') and -batch stdout is
+# block-buffered until exit).
+setsid matlab -batch "fidL = fopen('steps.log', 'w'); fprintf(fidL, 'STEP_A matlab up, version=%s, numCores=%d\n', version, feature('numCores')); fclose(fidL); fid = fopen('probe_w.txt', 'w'); fprintf(fid, '4\tline one\n'); fprintf(fid, '18\tline two\n'); fclose(fid); fidL = fopen('steps.log', 'a'); fprintf(fidL, 'STEP_B w-file written\n'); fclose(fidL); fid = fopen('probe_w.txt', 'r'); line = fgetl(fid); fidL = fopen('steps.log', 'a'); fprintf(fidL, 'STEP_C1 first fgetl (w-file): [%s]\n', line); fclose(fidL); n = 1; while ~isempty(line), line = fgetl(fid); n = n + 1, end; fclose(fid); fidL = fopen('steps.log', 'a'); fprintf(fidL, 'STEP_C2 safe control done, %d lines\n', n); fclose(fidL); fid = fopen('probe_a.txt', 'a'); fprintf(fid, '4\tline one\n'); fprintf(fid, '18\tline two\n'); fclose(fid); fidL = fopen('steps.log', 'a'); fprintf(fidL, 'STEP_D append-file written\n'); fclose(fidL); fid = fopen('probe_a.txt', 'r'); line = fgetl(fid); fidL = fopen('steps.log', 'a'); fprintf(fidL, 'STEP_E1 first fgetl (append-file): [%s]\n', line); fclose(fidL); n = 1; while ~isempty(line), line = fgetl(fid); n = n + 1, end; fclose(fid); fidL = fopen('steps.log', 'a'); fprintf(fidL, 'STEP_E2 append fgetl done, %d lines - BUG NOT PRESENT\n', n); fclose(fidL); fidL = fopen('steps.log', 'a'); fprintf(fidL, 'STEP_F done\n'); fclose(fidL);" > matlab.out 2>&1 &
 MGPID=$!
 sleep 3
 PGID=$(ps -o pgid= -p "$MGPID" 2>/dev/null | tr -d ' ')
@@ -103,13 +107,15 @@ fi
 wait "$MGPID" 2>/dev/null
 rc=$?
 echo "matlab exit code: $rc (guard=${guard})"
-echo "=== MATLAB stdout (fflushed at every step) ==="
+echo "=== step log (durable; last STEP = hang point if guard fired) ==="
+cat "$SCRATCH/steps.log" 2>/dev/null || echo "(no steps.log - did not reach STEP_A)"
+echo "=== MATLAB stdout (block-buffered; may be partial if killed) ==="
 cat "$SCRATCH/matlab.out"
 echo "=== scratch contents ==="
 ls -la "$SCRATCH"
 echo
 
-if [ "$guard" = none ] && [ "$rc" -eq 0 ] && grep -q "STEP_F done" "$SCRATCH/matlab.out"; then
+if [ "$guard" = none ] && [ "$rc" -eq 0 ] && grep -q "STEP_F done" "$SCRATCH/steps.log" 2>/dev/null; then
     echo "=== canary 0c2 PASS: all steps completed, bug absent: $(date) ==="
 else
     echo "=== canary 0c2 FAIL/INCONCLUSIVE: guard=${guard} rc=$rc; last flushed STEP above names the hang point: $(date) ==="

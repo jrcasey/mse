@@ -39,7 +39,7 @@ while IFS=: read -r _ ctl rel; do
     done
 done < /proc/self/cgroup
 echo "--- MATLAB: 63-worker parfor with timing ---"
-matlab -batch "cl = parcluster('local'); fprintf('profile NumWorkers=%d numCores=%d\n', cl.NumWorkers, feature('numCores')); p = parpool('local', 63); nW = p.NumWorkers; fprintf('pool up: workers=%d (parpool blocked until ready)\n', nW); x = zeros(1, 63); t0 = tic; parfor i = 1:63, x(i) = i; pause(0.25), end; dt = toc(t0); assert(isequal(x, (1:63)'), 'parfor wrong values'); fprintf('PARFOR63_OK workers=%d wall_time=%.2fs (expect ~0.3-2s if 63 real cores; ~60s+ if quota-throttled)\n', nW, dt); delete(p); fprintf('PROBE_DONE\n');"
+matlab -batch "cl = parcluster('local'); fprintf('profile NumWorkers=%d numCores=%d\n', cl.NumWorkers, feature('numCores')); p = parpool('local', 63); nW = p.NumWorkers; fprintf('pool up: workers=%d (parpool blocked until ready)\n', nW); x = zeros(63, 1); t0 = tic; parfor i = 1:63, x(i) = i; pause(0.25), end; dt = toc(t0); assert(isequal(x, (1:63)'), 'parfor wrong values'); fprintf('PARFOR63_OK workers=%d wall_time=%.2fs (expect ~0.3-2s if 63 real cores; ~60s+ if quota-throttled)\n', nW, dt); delete(p); fprintf('PROBE_DONE\n');"
 rc=$?
 echo "matlab rc=$rc"
 echo "=== canary 0a3 complete: $(date) ==="
