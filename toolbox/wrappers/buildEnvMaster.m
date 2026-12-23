@@ -1,5 +1,5 @@
-%% buildEnvMaster
-% Build the environment master .mat for the AOBA-S LX batch run.
+function buildEnvMaster(csvPath, outFile)
+%BUILDENVMASTER Build the environment master .mat for the AOBA-S LX batch run.
 %
 % The master file is the single input to mse_batch (local and server). It
 % holds, as separate variables:
@@ -24,6 +24,9 @@
 %   buildEnvMaster                      % use the defaults below
 %   buildEnvMaster(csvPath, outFile)    % explicit paths
 %
+% A function (not a script): R2026b rejects executing a script as a
+% function with arguments (hit on LX U1, dry-run job 485884, 20261223).
+%
 % The production CSV is the ECCO-Darwin 6D hull sample array
 % (data/envData/ECCODarwin_HullSampling/hitandrun_samples_6d.csv): 500k
 % headerless rows in the order NO3, NO2, NH4, PO4, THETA, PAR, with the
@@ -36,10 +39,14 @@
 % gitignored (.gitignore). Generate the master where the data live
 % (locally, or on sfront from the uploaded CSV).
 
-%% Run config (edit per run)
-csvPath = 'data/envData/ECCODarwin_HullSampling/hitandrun_samples_6d.csv';
+%% Run config (defaults; override via the function arguments)
+if nargin < 1 || isempty(csvPath)
+    csvPath = 'data/envData/ECCODarwin_HullSampling/hitandrun_samples_6d.csv';
+end
 runTag = strcat('_v', datestr(now,'yyyymmdd'));
-outFile = fullfile('data','envData',['env_master' runTag '.mat']);
+if nargin < 2 || isempty(outFile)
+    outFile = fullfile('data','envData',['env_master' runTag '.mat']);
+end
 lambdaVec = 400:2:686; % nm; the canonical MSE grid
 
 % Production CSV declaration: headerless, columns in file order, nutrients
@@ -48,13 +55,6 @@ lambdaVec = 400:2:686; % nm; the canonical MSE grid
 loadOpts.columnMap = {'NO3', 'NO2', 'NH4', 'PO4', 'T', 'PAR'};
 loadOpts.logNutrients = 'ln';
 loadOpts.nutrientUnits = 'uM';
-
-if nargin >= 2
-    csvPath = varargin{1};
-    if nargin >= 3
-        outFile = varargin{2};
-    end
-end
 
 %% Load samples
 if ~isfile(csvPath)
