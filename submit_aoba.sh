@@ -7,7 +7,8 @@
 #   bash submit_aoba.sh              # submit chunks START..END below
 #   bash submit_aoba.sh 10 20        # submit chunks 10..20
 #
-# Each chunk = one qsub job = one LX node (64 cores), running
+# Each chunk = one qsub job = one LX node (63 usable cores: the cluster
+# reserves core 0 - canary 0a3, 20261223), running
 #   matlab -batch "mse_batch(aobaConfig(<chunkID>))"
 # with the #PBS header generated per chunk below. The MATLAB-side config
 # (nSamplesPerChunk, runTag, /short root) lives in
