@@ -29,8 +29,13 @@ echo "HOST=$(hostname)  DATE=$(date)"
 # Per-worker RSS sampler (3 s ticks): timestamp + pid/rss/comm for every
 # MATLAB process (main + Local-cluster workers). The main process is
 # identifiable as the parent of the workers; per-worker peak RSS is the
-# max over the run per non-parent PID.
-( while true; do
+# max over the run per non-parent PID. Stop-file termination: a plain
+# `kill $RSS_PID` did NOT stop the subshell on LX (bench job 486691
+# hung ~10 min post-matlab until qdel), so the loop also checks for a
+# stop file every tick.
+STOPFILE=/uhome/a02127/mse_bench/rss_stop
+rm -f "$STOPFILE"
+( while [ ! -f "$STOPFILE" ]; do
     date +%s.%N
     ps -eo pid,rss,comm | grep -i matlab | grep -v grep
     sleep 3
@@ -40,6 +45,7 @@ RSS_PID=$!
 matlab -batch "addpath(genpath(pwd)); run('test/bench_phase2.m')"
 rc=$?
 
+touch "$STOPFILE"
 kill "$RSS_PID" 2>/dev/null
 echo "matlab rc=$rc"
 echo "=== Phase 2 benchmark complete: $(date) ==="
