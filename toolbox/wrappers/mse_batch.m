@@ -23,7 +23,9 @@ function [failures] = mse_batch(cfg)
 %     chunkID           - 1-based chunk index.
 %     nSamplesPerChunk  - samples per chunk (all strains are run for each).
 %     outRoot           - output root, e.g. 'data/output/local_test/' or
-%                         '/short/<Proj>/mse/<version>/'
+%                         '/short/<Proj>/mse/<version>/' (absolute paths
+%                         are used as-is; relative resolve against the
+%                         checkout root)
 %     envFile           - path to the environment master .mat (built by
 %                         buildEnvMaster).
 %     modelDir          - dir with one <strain>.mat per strain (variable
@@ -145,7 +147,14 @@ Options   = master.Options;
 nIters = numel(strSubset) * C;
 
 %% Output layout
-solDir = fullfile(rootPath, cfg.outRoot, 'Solution', num2str(cfg.chunkID));
+% Absolute outRoot (e.g. aobaConfig's /short root) is used as-is; relative
+% outRoots resolve against the checkout root. (fullfile() would concatenate
+% an absolute path onto rootPath - hit on LX dry run 485900, 20261223.)
+outRoot = cfg.outRoot;
+if ~startsWith(outRoot, filesep)
+    outRoot = fullfile(rootPath, outRoot);
+end
+solDir = fullfile(outRoot, 'Solution', num2str(cfg.chunkID));
 if ~exist(solDir,'dir')
     mkdir(solDir);
 end
