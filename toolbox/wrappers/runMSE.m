@@ -178,7 +178,11 @@ else
 end
 sol5 = solveLP(StrMod4,1); % Tp and MM acclimated, Temperature corrected, conditioned
 if sol5.stat==1
-    Solution.StrMod5_growth = -sol5.f.*TCorr;
+    % TCorr(1), not full TCorr: the first OGT row is the authoritative one
+    % (OGTDat.csv carried duplicate rows for MIT1303/MIT1320, removed
+    % 20261224; decision: keep the first entry). Same TCorr(1) idiom as
+    % the fluxes/growth temperature correction above.
+    Solution.StrMod5_growth = -sol5.f.*TCorr(1);
 else
     Solution.StrMod5_growth = NaN;
 end
