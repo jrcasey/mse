@@ -283,16 +283,36 @@ for si = 1:numel(opts.strSubset)
             strjoin(fieldList(varies), ', '));
     end
 
+    % Per-strain shape classification. Field layout can differ across
+    % strains: OGTDat.csv carries two OGT rows for MIT1303 and MIT1320, so
+    % TemperatureCorr (and hence StrMod5_growth) is a 2-vector for those
+    % strains and a scalar for the rest. The global reference at the top of
+    % the function only seeds fieldList/type/size estimation; preallocation
+    % must follow this strain's own first present sample (hit on LX dry run
+    % 3, 20261224: scalar prealloc vs 2-vector value -> element-count error).
+    strIsScalar = false(numel(fieldList),1);
+    strNVec = zeros(numel(fieldList),1);
+    for f = 1:numel(fieldList)
+        v = Ss{1}.(fieldList{f});
+        if ~isnumeric(v) || iscell(v)
+            error('MSE:compileAoba:fieldType', ...
+                ['Field %s has an unsupported type for compilation (expected numeric).'], ...
+                fieldList{f});
+        end
+        strIsScalar(f) = numel(v) == 1;
+        strNVec(f) = numel(v);
+    end
+
     % Temporary arrays, row p = the p-th present file; the rows are
     % scattered into sampleIdx order after extraction.
     A = struct;
     for f = 1:numel(fieldList)
         if varies(f)
             A.(fieldList{f}) = cell(nPresent, 1);
-        elseif isScalar(f)
+        elseif strIsScalar(f)
             A.(fieldList{f}) = NaN(nPresent, 1);
         else
-            A.(fieldList{f}) = NaN(nPresent, nVec(f));
+            A.(fieldList{f}) = NaN(nPresent, strNVec(f));
         end
     end
     rowSampleIdx = NaN(nPresent, 1);
@@ -303,7 +323,7 @@ for si = 1:numel(opts.strSubset)
             nm = fieldList{f};
             if varies(f)
                 A.(nm){p} = S.(nm);
-            elseif isScalar(f)
+            elseif strIsScalar(f)
                 A.(nm)(p) = S.(nm);
             else
                 A.(nm)(p,:) = S.(nm)';
@@ -319,22 +339,30 @@ for si = 1:numel(opts.strSubset)
         if varies(f)
             Final.(nm) = cell(nSamples, 1);
             Final.(nm)(rowSampleIdx) = A.(nm);
-        elseif isScalar(f)
+        elseif strIsScalar(f)
             Final.(nm) = NaN(nSamples, 1);
             Final.(nm)(rowSampleIdx) = A.(nm);
         else
-            Final.(nm) = NaN(nSamples, nVec(f));
+            Final.(nm) = NaN(nSamples, strNVec(f));
             Final.(nm)(rowSampleIdx, :) = A.(nm);
         end
     end
 
-    % Save the per-strain result (always, if the strain has any files)
+    % Save the per-strain result (always, if the strain has any files).
+    % Save Final - the nSamples-row array scattered into sampleIdx order -
+    % not A: on a complete run the two are identical, but on a partial run
+    % (dry runs, resubmitted failure indices) A holds only the present
+    % rows with no sampleIdx mapping, while Final carries the NaN-padded
+    % contract documented above (and in aoba_s_deployment_plan.md:
+    % per-strain FullSolution_<strain>.mat, nSamples rows). Hit on the LX
+    % dry run, 20261224: streaming mode saved A (20 rows) instead of Final
+    % (500k rows) -> 25 KB files.
     if nPresent > 0
         strainFiles{si} = fullfile(strOutDir, sprintf('FullSolution_%s.mat', strName));
-        % '-struct' saves each field of A as its own top-level variable (the
+        % '-struct' saves each field as its own top-level variable (the
         % per-strain result contract). No assignin: the 'local' scope option
         % is rejected by assignin on local R2025b ("Unknown command option").
-        save(strainFiles{si}, '-v7.3', '-struct', 'A');
+        save(strainFiles{si}, '-v7.3', '-struct', 'Final');
     else
         strainFiles{si} = '';
     end
