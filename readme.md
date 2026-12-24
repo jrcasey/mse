@@ -35,7 +35,7 @@ Dependencies: [RAVEN 3.0.0b3](https://github.com/CompMetEng/RAVEN) (the upgrade 
 ### AOBA-S LX deployment (sample-array batch)
 For the 500k-sample x 69-strain growth-surface batch, MSE is deployed on the AOBA-S LX environment (front-end `sfront.cc.tohoku.ac.jp`, queue `lx`, single node per job, 64 cores). The design is documented in `docs/developmentPlans/activePlans/aoba_s_deployment_plan.md`.
 
-- **One shared entry point** — `toolbox/wrappers/mse_batch.m` runs locally and on the server; only the config differs: `toolbox/wrappers/localConfig.m` (10 workers) vs `toolbox/wrappers/aobaConfig.m` (64 workers, `/short` output).
+- **One shared entry point** — `toolbox/wrappers/mse_batch.m` runs locally and on the server; only the config differs: `toolbox/wrappers/localConfig.m` (10 workers) vs `toolbox/wrappers/aobaConfig.m` (63 workers, `/uhome` output).
 - **Input** — a long CSV (one row per sample: `SampleID,PAR,T,NH4,NO2,NO3,PO4`) is turned into an environment master `.mat` (with the 400–686 nm downwelling spectrum synthesized from PAR via `toolbox/core/parEdFromPAR.m`) by `toolbox/wrappers/buildEnvMaster.m`.
 - **Submission** — `submit_aoba.sh` emits one `qsub` per sample-chunk (`-q lx -b 1`, tight `elapstim_req`, `-m be` email notifications, `OMP_NUM_THREADS=1`). Track with `reqstat`, cancel with `qdel`. See the AOBA-S section of `usefulCommands.md`.
 - **Checkpointing** — one `Solution_<globalIdx>.mat` per grid point under `<outRoot>/Solution/<chunkID>/`, written on completion and skipped if present, so resubmission of a chunk is safe.

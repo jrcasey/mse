@@ -52,16 +52,20 @@ cd mse
 # if the checkout was edited on Windows: nkf --overwrite -Lu <script>
 
 ## Billing project / quota
-project          # record the billing project code (needed for #PBS -A and /short paths)
+project          # record the billing project code (needed for #PBS -A; un0969
+                 # is the default project, so the flag is omitted)
 uquota           # home dir quota (5 TB)
 
-## Scratch storage
-/short/<ProjectCode>/    # large data (env master, results)
-/uhome/<user>/           # home dir, 5 TB quota — keep results out of here
+## Storage
+/uhome/a02127/   # home dir, 5 TB quota — the run lives here
+                 # (/short/un0969 was never provisioned; decision 20261224:
+                 #  /short and /uhome are the same Lustre filesystem)
 Layout used by the wrappers:
-  /short/<ProjectCode>/mse/<version>/env_master.mat
-  /short/<ProjectCode>/mse/<version>/Solution/<chunkID>/Solution_<globalIdx>.mat
-  /short/<ProjectCode>/mse/<version>/FullSolution_<strain>.mat
+  /uhome/a02127/mse_prod<version>/env_master.mat
+  /uhome/a02127/mse_prod<version>/Solution/<chunkID>/Solution_<globalIdx>.mat
+  /uhome/a02127/mse_prod<version>/FullSolution_<strain>.mat
+  /uhome/a02127/mse_prod<version>/transfer/   # transient per-chunk tarballs
+The dry-run tree /uhome/a02127/mse_dry/ is kept as reference.
 
 ## Submit
 bash submit_aoba.sh            # chunks per the header block (edit it first)
@@ -83,12 +87,20 @@ tail -50 mse_<chunkID>.o<RequestID>
 
 ## Cost
 22 JPY per node-hour on lx (vs 100 on the VE queues).
-node-hours = total core-hours / 64. See the sizing table in
+node-hours = total core-hours / 63 (63 usable cores per node — core 0 is
+reserved by the cluster). See the sizing table in
 docs/developmentPlans/activePlans/aoba_s_deployment_plan.md.
 
 ## Per-chunk completion check
 # a finished chunk has 69 x chunk_size files:
-ls /short/<ProjectCode>/mse/<version>/Solution/<chunkID>/ | wc -l
+ls /uhome/a02127/mse_prod<version>/Solution/<chunkID>/ | wc -l
+
+## Transfer to local (from the Mac, not on sfront)
+bash transfer_chunks.sh ~/mse_chunks          # all 295 chunks, as tarballs
+bash transfer_chunks.sh ~/mse_chunks 1 5 9    # specific chunks
+# One tarball per chunk (~3.4 GB, ~50 s on the measured ~1 Gbps link; the
+# full 1 TB raw set ~16 min). Idempotent/resumable; tarballs are deleted
+# on LX after transfer, raw .mat files stay (decision 20261224).
 
 ## Local test pipeline (identical code path to the server jobs)
 matlab -batch "run('test/test_mse_batch.m')"   # Phase 1 regression + smoke

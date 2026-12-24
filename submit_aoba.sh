@@ -11,7 +11,7 @@
 # reserves core 0 - canary 0a3, 20261223), running
 #   matlab -batch "mse_batch(aobaConfig(<chunkID>))"
 # with the #PBS header generated per chunk below. The MATLAB-side config
-# (nSamplesPerChunk, runTag, /short root) lives in
+# (nSamplesPerChunk, runTag, outRoot) lives in
 # toolbox/wrappers/aobaConfig.m — keep the two in sync.
 #
 # NQSV notes (LX batch guide):
