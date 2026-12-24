@@ -142,6 +142,10 @@ Deliberate modeling choice: spectral *quality* is held constant across the hull;
 | new | `submit_aoba.sh` | Reads a small config block (chunk table, version, `/short` root, email), emits one `qsub` per chunk with the full `#PBS` header: `-q lx`, `-b 1`, tight `elapstim_req`, `-N mse_<chunkID>`, `-j o`, `-m be -M casey.john.rossiter.e1@tohoku.ac.jp`, `-v OMP_NUM_THREADS=1`, `source /etc/profile.d/modules.sh; module purge; module load matlab/R2026b`, `cd "$PBS_O_WORKDIR" \|\| exit 1`, `matlab -batch "mse_batch(aobaConfig(<chunkID>))"` |
 | new | `run_local.m` | Local test harness: `mse_batch(localConfig())` — `nWorkers = 1` (serial; local R2025b PCT broken — see Execution record), small subset, output to `data/output/local_test/`; identical code path to the server |
 | new | `toolbox/analysis/compile_aoba_solutions.m` | Metadata-driven compiler: reads each `Solution_<globalIdx>.mat` (coordinates from the stored `strName`/`sampleID` fields, **no** legacy `ind2sub` arithmetic, no CWD-dependent `load Solution_1`); builds `FullSolution` per strain; reports the missing set (from `failures.log` + file count) as `missingIdx.mat` for resubmission |
+| new | `test/aoba_canary_0{a,a2,a3,b,c,c2}*.sh` | Phase 0 LX canary drivers (env, CPU/affinity, pool, PCT quirks, fgetl repro + bisection) |
+| new | `test/aoba_dry_1_masterbuild.sh`, `aoba_dry_2_batch.sh`, `aoba_dry_3_compile.sh` | Phase 3 LX dry-run jobs: master build (500k), 20×69 batch @63 workers, dry compile |
+| new | `test/bench_phase2.m`, `test/aoba_bench_p2.sh` | Phase 2 LX benchmark: 300-point (30 samples × 10 strains) `t_run` distribution via `mse_batch` + 3 s ps per-worker RSS sampler |
+| new | `test/parfor_sched_probe.m`, `test/aoba_sched_probe.sh` | Phase 2 side probe: parfor wave-quantization A/B (small waves vs single parfor) on 63 workers |
 | edit | `usefulCommands.md` | New "AOBA-S" section: ssh to `sfront`, `qsub`/`reqstat`/`qdel`/`project`/`uquota`, `/short` layout, `nkf`, cost math, log inspection |
 | edit | `readme.md` | AOBA-S deployment note (queue, wrapper entry points, pointer to this plan) |
 | edit | `.gitignore` | Ignore `data/output/local_test/`, `data/envData/env_master_v*.mat`, and any local result artifacts (the 500k-sample CSV and its env master file are user data — keep them out of git unless the user wants otherwise) |
@@ -155,13 +159,13 @@ Total work `W = 34,500,000 × t_run` (seconds), where `t_run` is the median sing
 | Quantity | Formula |
 |---|---|
 | Total core-hours | `W / 3600` |
-| Node-hours (64 cores/node) | `W / (64 × 3600)` |
-| Wall-time, full cluster (136 nodes) | `W / (64 × 136 × 3600)` |
+| Node-hours (63 usable cores/node) | `W / (63 × 3600)` |
+| Wall-time, full cluster (136 nodes) | `W / (63 × 136 × 3600)` |
 | Cost | node-hours × 22 JPY |
-| Samples per chunk (target job wall-time `T_j`) | `T_j × 3600 × 64 / (69 × t_run)` |
+| Samples per chunk (target job wall-time `T_j`) | `T_j × 3600 × 63 / (69 × t_run)` |
 | Job count | `⌈500,000 / chunk⌉` |
 
-Scenarios (full cluster, 64 workers; `elapstim_req` = 1.25× target, capped below 24 h):
+Scenarios (full cluster, 63 workers; `elapstim_req` = 1.25× target, capped below 24 h; scenario rows computed with the 64-core pre-canary assumption — LX has 63 usable cores, canary 0a2/0a3):
 
 | `t_run` | Wall-time, 136 nodes | Node-hours | Cost | Jobs @ 8 h target | Jobs @ 12 h target |
 |---|---|---|---|---|---|
@@ -239,12 +243,12 @@ Result storage: 34.5 M × ~30 KB ≈ **1 TB** of `Solution_*.mat` under `/short/
   - total cost within the Phase 2 estimate
 - **Reproducibility note:** record the git commit + `version` tag + env master file checksum used for the production run in the execution record
 
-## Open items (do not block Phases 0–2)
+## Open items (do not block Phases 0–3)
 
-- Billing project code (`project` on `sfront`) — needed for `#PBS -A` and the `/short` path
-- Confirmation that NQSV has no practical cap on concurrent/outstanding jobs at the ~500–3000 job scale (observed in Phase 0/3)
+- ~~Billing project code (`project` on `sfront`)~~ — **resolved 2026-12-23 (canary):** `un0969` is the default project → `#PBS -A` omitted; `/short/un0969` still needs the admin provisioning request (Phase 4).
+- Confirmation that NQSV has no practical cap on concurrent/outstanding jobs at the ~300-job scale (Phase 4 submits 295 chunks; only single-digit job counts observed so far — submit in waves and watch `reqstat` QUE depth).
 - ~~The real 500k-sample CSV (or its generating script)~~ — **resolved 2026-12-17**: `data/envData/ECCODarwin_HullSampling/hitandrun_samples_6d.csv` (generator: surrogateDarwin `src/sampling/hitandrun.py`)
-- Whether per-strain `FullSolution_<strain>.mat` (~11 GB each) or growth-only (~6 MB each) is the preferred local transfer — decide at Phase 4 compile time
+- Whether per-strain `FullSolution_<strain>.mat` or growth-only is the preferred local transfer — decide at Phase 4 compile time. (v7.3/HDF5 note from the dry run: a mostly-NaN 500k-row strain compresses to ~75 MB; a production strain is data-dense and closer to the ~11 GB uncompressed figure — 69 strains ≈ 0.7 TB on LX.)
 - Decide at submission time whether the 3,351 sub-zero-°C rows (flagged by the loader) are kept or excluded
 
 ## Execution record
@@ -359,5 +363,16 @@ Two quick-mode runs died with `EXIT 137` (SIGKILL) right after §6's `failures.l
   - **On-disk verification (two strain files pulled locally):** MIT1303 `StrMod5_growth` = 500000×2 with rows 1–20 matching the raw per-sample Solution values exactly (incl. a genuine negative correction, row 14 = [8.74e-11, −5.97e-09]) and rows 21+ NaN; SS120 (strain 1) = 500000×1. Files are v7.3/HDF5-compressed: ~75 MB each (~11 GB uncompressed for the 99.996 %-NaN 500k-row arrays); 69 strain files + `missingIdx.mat` total **5.5 GB** on `/uhome`.
 - **Ops notes:** MATLAB **cannot run directly on the LX login node** (aborts even `disp(version)`, rc 134 — all verification happens in jobs or on pulled files); NQSV `.o` logs flush on job exit (empty mid-run) — monitor by file counts on disk; `qdel` stops the job cleanly (in-flight workers finish their point, count freezes).
 - **Phase 3 status: dry run complete** — the full pipeline is validated on LX: master build → 63-worker batch → kill/resume → compile, with the skip-existing idempotency guarantee demonstrated. Production (Phase 4) blockers: `/short/un0969` provisioning (admin request), GitHub key registration for fresh-login git, and the Phase 2 benchmark (parked).
+
+**2026-12-24 (later) — OGT resolution + Phase 2 benchmark on LX: production sizing fixed:**
+
+- **OGT duplicate rows — resolved (user decision 20261224):** the first `OGTDat.csv` entry is the authoritative OGT for MIT1303/MIT1320. Implemented as `TCorr(1)` in `runMSE`'s `StrMod5_growth` (same idiom as fluxes/growth; commit `1132d57`) — the data rows are kept; `TCorr(1)` canonically selects the first. Verified on LX: the 40 strain-48/49 Solution files deleted, dry batch re-run (486690, rc=0), re-compiled (486700, 69/69, rc=0); the recomputed `FullSolution_MIT1303.mat` `StrMod5_growth` is now 500000×1 with row 1 = 1.3251e-08 (the first OGT row's value).
+- **Phase 2 benchmark (486691, LX, 63 workers)** — per the plan's spec (≥300 real points, per-worker peak RSS from the OS): 30 samples spread across the full 500k CSV × 10 strains spread across the 69 (incl. MIT1303/MIT1320), production call path via `mse_batch` (per-point `Solution.runtime`), RSS from a 3 s in-job ps sampler:
+  - **`t_run`: median 22.8 s, mean 22.8 s, p95 46.1 s, p99 64.6 s, min 2.0 s, max 103.3 s; 300/300 OK, 0 failures.**
+  - **Per-worker peak RSS: median 1.09 GB, mean 1.23 GB, max 1.48 GB — 0/63 workers above 3.5 GB** (main process peak 1.61 GB). The 63-worker config has >2× memory headroom.
+- **Wave-quantization finding (why the dry-run amortized 120 s/point was ~5× the measured median):** `mse_batch`'s `progressEvery` batching runs each parfor as a separate wave; with `progressEvery=25` on 63 workers only 25 cores are busy per wave while the other 38 wait for the wave's slowest point (the bench's 693 s wall vs ~109 s ideal confirms it). A/B probe on LX (486727, `test/parfor_sched_probe.m`): 12 parfor×25 vs one parfor×300 of `pause(10)` → **2.53× vs 1.05× ideal** wall. Fix: `aobaConfig.progressEvery = 630` (10 full 63-worker waves; must be ≥ the worker count).
+- **Sizing fixed (t_run = 22.8 s, 63 usable cores/node, 22 JPY/node-hour):** total work = 34.5M × 22.8 s = 786.6 M core-s = **218,500 core-hours = 3,468 node-hours ≈ 76,300 JPY** (the table's 120 s scenario overestimated ~5× — that number carried the wave-quantization artifact); full cluster (136 nodes) wall ≈ **25.6 h**. **Chosen: 12 h target → `nSamplesPerChunk=1700`** (chunk wall ≈ 11.8 h), **`elapstim_req=15:00:00`** (1.25×), **295 jobs** (last chunk 200 samples ≈ 1.4 h). The 8 h alternative (chunk ~1100, wall ≈ 9 h, ~455 jobs, 10 h elapstim) was not chosen: fewer jobs to manage, and 15 h stays under any queue-bucket cap. Config updated: `aobaConfig.m` (1700 / progressEvery 630) + `submit_aoba.sh` (1700 / 15:00:00).
+- **Ops notes:** a plain `kill` did **not** stop the RSS-sampler subshell on LX (bench job 486691 hung ~10 min after matlab exited; qdel finalized it — data unharmed: sampler log on disk, `.o` flushed at job end). The committed script now also exits the sampler via a stop file.
+- **Phase 2 status: complete.** Production sizing fixed (1700 samples/chunk, 15 h elapstim, 295 jobs, ≈76k JPY). Phase 4 blockers: `/short/un0969` provisioning, a fresh production env master on `/short`, and user confirmation of the cost estimate.
 
 **Phase 1 status:** local test suite (`test/test_mse_batch.m`: spectrum unit tests, loader unit tests incl. ln/uM→nM, serial regression vs direct `runMSE`, idempotency, failure path, AMT13 smoke, real-data-50 smoke — all sections serial) — **quick mode fully green end-to-end** (all 8 sections pass, `EXIT 0`, first 11.5 min, RSS flat at 1.1–1.36 GB through the former §6→§7 OOM boundary — the fgetl fix is verified); **full-size gate GREEN** (run 2 on R2025b, ~65 min serial: all 8 sections pass, `EXIT 0`, peak RSS 1.43 GB, zero MATLAB errors/warnings; §8 real-data: "150 found, 0 logged failure(s), 14 non-NaN growth of 50" — degenerate points yield all-NaN Solutions by design). **R2026b U3 adopted as the local build (2026-12-21):** full-size gate GREEN on 2026b (1 h 25 m, peak RSS 1.51 GB, §8 "150 found, 0 logged failure(s), 15 non-NaN growth of 50"); PCT production parfor path validated (`test/pct_canary.m` MODE=ab green); `localConfig.nWorkers = 10` restored. Phase 0 LX canary **GREEN (2026-12-23)**; Phase 3 dry run **complete and GREEN (2026-12-24)** — see entries below. For short debug loops, `MSE_TEST_QUICK=1` shrinks sections 7–8 to 5 samples each (~15 min instead of ~90).

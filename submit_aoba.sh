@@ -25,9 +25,11 @@ set -u
 # ---- run configuration (edit per run; must match aobaConfig.m) ----
 queue=lx
 ProjectCode=TODO_project      # from `project` on sfront; leave empty to use your primary project (#PBS -A is then omitted)
-runTag=_v20261216             # must match aobaConfig.m runTag
-nSamplesPerChunk=2000         # must match aobaConfig.m (chunk table = ceil(500000 / nSamplesPerChunk))
-elapstim=12:00:00             # hard kill; Phase 2 sets this (target + 25%)
+runTag=_v20261216             # must match aobaConfig.m runTag (set at production run start, Phase 4)
+nSamplesPerChunk=1700         # Phase 2 (20261224): 12 h target job wall at the measured
+                              # 22.8 s median t_run (63 workers; chunk wall ~11.8 h).
+                              # 295 jobs for 500k samples (last chunk 200).
+elapstim=15:00:00             # hard kill; Phase 2 set this (12 h target + 25%)
 email=casey.john.rossiter.e1@tohoku.ac.jp
 # -------------------------------------------------------------------
 
